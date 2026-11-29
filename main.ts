@@ -16,7 +16,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import { boardIssue, buildRadar, dataScript, parseSnapshot, type BoardRow } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -25,6 +25,44 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const TEXT_MAX_BYTES = 65_536;
 const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
 const IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
+
+function compactDollars(value: number): string {
+  const absolute = Math.abs(value);
+  const units: Array<[number, string]> = [
+    [1e12, 'T'],
+    [1e9, 'B'],
+    [1e6, 'M'],
+    [1e3, 'K'],
+  ];
+  const unit = units.find(([threshold]) => absolute >= threshold);
+  if (!unit) return `$${Math.round(value).toLocaleString('en-US')}`;
+  const [threshold, suffix] = unit;
+  const digits = absolute / threshold >= 100 ? 0 : absolute / threshold >= 10 ? 1 : 2;
+  const fixed = (value / threshold).toFixed(digits);
+  const amount = fixed.includes('.') ? fixed.replace(/0+$/, '').replace(/\.$/, '') : fixed;
+  return `$${amount}${suffix}`;
+}
+
+function summarize(rows: readonly BoardRow[]): void {
+  const isCoverageOnly = (row: BoardRow): boolean => row.rankable === false || row.model.valuation_status === 'coverage-only';
+  const ranked = rows.filter((row) => !isCoverageOnly(row));
+  const coverage = rows.length - ranked.length;
+  const grades: Record<'A' | 'B' | 'C', number> = { A: 0, B: 0, C: 0 };
+  for (const row of rows) {
+    if (row.confidence === 'A' || row.confidence === 'B' || row.confidence === 'C') grades[row.confidence] += 1;
+  }
+  const values = ranked.map((row) => row.implied_value_usd).sort((a, b) => a - b);
+  const middle = Math.floor(values.length / 2);
+  const median = values.length === 0 ? 0 : values.length % 2 ? values[middle]! : (values[middle - 1]! + values[middle]!) / 2;
+  const top = ranked.slice().sort((a, b) => b.implied_value_usd - a.implied_value_usd || a.slug.localeCompare(b.slug)).slice(0, 5);
+  process.stdout.write(
+    `token radar summary: ${ranked.length} ranked rows, ${coverage} coverage-only rows\n` +
+      `token radar summary: confidence grades A=${grades.A}, B=${grades.B}, C=${grades.C}\n` +
+      `token radar summary: median implied value ${compactDollars(median)}\n` +
+      'token radar summary: top 5 protocols by implied value\n' +
+      top.map((row, index) => `token radar summary: ${index + 1}. ${row.name} — ${compactDollars(row.implied_value_usd)}\n`).join(''),
+  );
+}
 
 /** --name <value> out of the arguments, or the fallback. */
 function arg(name: string, fallback: string): string {
@@ -89,3 +127,5 @@ process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
+
+summarize(board);
