@@ -51,6 +51,7 @@ function summarize(rows: readonly BoardRow[]): void {
   for (const row of rows) {
     if (row.confidence === 'A' || row.confidence === 'B' || row.confidence === 'C') grades[row.confidence] += 1;
   }
+  Object.assign(grades, gradeBreakdown(rows));
   const values = ranked.map((row) => row.implied_value_usd).sort((a, b) => a - b);
   const middle = Math.floor(values.length / 2);
   const median = values.length === 0 ? 0 : values.length % 2 ? values[middle]! : (values[middle - 1]! + values[middle]!) / 2;
@@ -61,6 +62,30 @@ function summarize(rows: readonly BoardRow[]): void {
       `token radar summary: median implied value ${compactDollars(median)}\n` +
       'token radar summary: top 5 protocols by implied value\n' +
       top.map((row, index) => `token radar summary: ${index + 1}. ${row.name} — ${compactDollars(row.implied_value_usd)}\n`).join(''),
+  );
+
+  const categories = new Map<string, { total: number; leader: BoardRow }>();
+  for (const row of ranked) {
+    const category = row.category?.trim() || 'Uncategorized';
+    const group = categories.get(category);
+    if (group) {
+      group.total += row.implied_value_usd;
+      if (row.implied_value_usd > group.leader.implied_value_usd ||
+          (row.implied_value_usd === group.leader.implied_value_usd && row.slug < group.leader.slug)) {
+        group.leader = row;
+      }
+    } else {
+      categories.set(category, { total: row.implied_value_usd, leader: row });
+    }
+  }
+  const categoryLeaders = [...categories].sort(([aName, a], [bName, b]) =>
+    b.total - a.total || (aName < bName ? -1 : aName > bName ? 1 : 0),
+  ).slice(0, 3);
+  process.stdout.write(
+    'token radar summary: category leaders by total implied value\n' +
+      categoryLeaders.map(([category, group]) =>
+        `token radar summary: ${category} — ${compactDollars(group.total)} total — top protocol: ${group.leader.name}\n`,
+      ).join(''),
   );
 }
 
@@ -129,3 +154,13 @@ process.stdout.write(
 );
 
 summarize(board);
+
+function gradeBreakdown(rows: readonly { confidence?: 'A' | 'B' | 'C' }[]): Record<'A' | 'B' | 'C', number> {
+  const counts = { A: 0, B: 0, C: 0 };
+  for (const row of rows) {
+    if (row.confidence === 'A' || row.confidence === 'B' || row.confidence === 'C') {
+      counts[row.confidence] += 1;
+    }
+  }
+  return counts;
+}

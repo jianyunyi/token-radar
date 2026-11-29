@@ -1,40 +1,86 @@
-# TOKEN RADAR — the pre-token watchlist, ranked by what the launch would be worth
+# TOKEN RADAR
 
-[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
-[![rank](https://make.fun/badge/token-radar-01/jianyunyi/token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
-[![reward](https://make.fun/badge/token-radar-01/jianyunyi/token-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![make.fun competition](https://make.fun/badge/token-radar-01.svg)](https://make.fun/c/token-radar-01)
+[![make.fun rank](https://make.fun/badge/token-radar-01/jianyunyi/token-radar/rank.svg)](https://make.fun/c/token-radar-01)
+[![make.fun reward](https://make.fun/badge/token-radar-01/jianyunyi/token-radar/reward.svg)](https://make.fun/c/token-radar-01)
 
-An original model (`radar-2`) plus a fully offline dashboard that rank protocols which have real traction but no token yet, by the market value their launch would plausibly carry — and say, for every name, exactly what to do about it.
+TOKEN RADAR ranks pre-token protocols by implied launch value and pairs each
+protocol with a practical farm plan. Its radar-2 model turns one protocol
+snapshot into a board you can inspect, compare, and question.
+
+This is a make.fun entry for **token-radar-01**. Values are snapshot-based
+estimates, not price targets, launch predictions, or promises of eligibility.
 
 ## The model
 
-- **Comparison sets, not vibes.** Each tokenless protocol is valued at its own category's median market-cap/TVL multiple, computed from tokenized peers in the same snapshot with every peer ratio winsorized to 0.05×–60× first, so one absurd peer cannot bend a whole category. Categories with too few measurable peers fall back to the global median and are graded down for it.
-- **Momentum in proportion.** The 7-day TVL change adjusts the estimate through a bounded factor (0.75×–1.35×, square-root damped): growth helps, nothing moons on one green week.
-- **Maturity and reach.** Listed age adjusts within 0.90×–1.10× (unknown age is neutral and disclosed); multi-chain deployment adds at most +10%.
-- **Derivatives are not issuers.** Protocols whose value would accrue to a parent token (the snapshot's `LIVE_ROWS`: Hyperliquid perps, GMX perps, dYdX V4 and 21 others) are set aside as already-live and never ranked as pre-token.
-- **Confidence grades.** A / B / C from TVL scale, whether the category benchmark is real or a fallback, and data completeness — a C is the model saying "thin evidence", in the open.
-- **A farm plan per protocol**, generated from its category, chains and grade: the concrete on-chain actions, a weekly cadence, and the risks — including "the honest move is to watch, not farm" where that is the truth.
-- **Every watchlist protocol is covered**: all 40 appear on the board; three products the model will not pretend to value are shown explicitly as coverage-only instead of being silently dropped.
+radar-2 starts with a protocol's TVL and a comparison set of tokenized peers.
+It explains the estimate through a few bounded adjustments:
 
-Output on the kit snapshot: 266 rows (263 ranked + 3 coverage-only), deterministic across runs.
+- **Comparison sets:** use the median market-cap/TVL multiple of measurable
+  tokenized peers in the same category and the same snapshot.
+- **Winsorized peers:** clamp each peer ratio to 0.05x–60x before taking the
+  median, limiting the influence of extreme observations.
+- **Global fallback:** when a category has too few measurable peers, use the
+  global median and disclose the weaker category evidence.
+- **Bounded momentum:** seven-day TVL momentum changes the estimate through
+  a factor constrained to 0.75x–1.25x in the checked-in implementation.
+- **Maturity and reach:** listed age contributes a 0.65x–1.05x adjustment;
+  multi-chain reach adds at most 10%.
+- **Derivatives set aside:** already-live derivative products, including
+  Hyperliquid perps, GMX perps, and dYdX V4, never enter the pre-token ranking.
+- **Confidence grades:** A, B, and C reflect TVL scale, listed age, and data
+  completeness; benchmark source and peer counts supply separate evidence.
+- **Farm plans:** each protocol gets one plan so that candidate selection
+  leads to a concrete set of activities and explicit uncertainties.
+
+All **40 watchlist protocols** are covered. Coverage-only rows remain visible
+without being presented as ranked pre-token opportunities.
+
+The hand-in brief's reference snapshot has 758 protocols and 266 scored rows:
+263 ranked candidates plus 3 coverage-only rows. Confidence counts are
+**A: 64 / B: 115 / C: 87**, with a median implied value of **$4.71M**.
+
+Its five highest implied values are Base Bridge ($1.49B), Bybit ($958M),
+Bitfinex ($842M), Coinbase Bridge ($704M), and Robinhood ($565M).
+These are protocol-level comparisons, not estimates of a farmer's allocation.
+
+See [docs/method.md](docs/method.md) for assumptions, limits, and differences
+between the brief's parameter ranges and the checked-in implementation.
 
 ## The dashboard
 
-`main.ts` emits `board.json`, `data.js` and a static dashboard (no build step, no network): a sortable, searchable, filterable board of every row; a per-protocol intelligence page that shows the valuation step by step ("Why this rank?"); and a Method page that documents the formula, the caps and the failure modes. Estimates are labelled as estimates everywhere.
+The static dashboard presents three views over the generated data:
+
+- **Board:** compare ranked protocols, implied values, and confidence.
+- **Farm plan:** inspect the activity plan for an individual protocol.
+- **Method:** review the model's assumptions alongside its results.
+
+The output includes `board.json`, `data.js`, the dashboard assets, and
+`dossier.json`. The entry runs the supplied `boardIssue` gate before hand-in.
 
 ## Run it
 
-```
+Use a Node.js version that supports running erasable TypeScript directly.
+From the repository root, pass the snapshot path:
+
+```sh
 node main.ts --input <snapshot.json>
 ```
 
-writes `board.json`, `data.js`, `dashboard/` and `dossier.json` to the output directory (default `./out`, or `MAKEFUN_OUTPUT_DIR`). Serve the output directory statically and open `dashboard/`.
+To generate this hand-in's local output from the supplied snapshot:
+
+```sh
+MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
+```
+
+The console summary includes grades, the median, the top five protocols,
+and the leaders of the three largest categories by total implied value.
 
 ## Layout
 
-- `lib/model.ts` — the radar-2 model (parsing, benchmarks, scoring, farm plans)
-- `dashboard/` — the static board / farm-plan / method views
-- `vendor/makefun-board.ts` — the make.fun board library, copied from the bounty kit unchanged
-- `main.ts` — the hand-in program described above
+- `lib/model.ts` — radar-2 valuation, confidence, and farm-plan logic.
+- `dashboard/` — static board, farm-plan, and method views.
+- `vendor/makefun-board.ts` — make.fun board schema and validation gate.
+- `main.ts` — snapshot input, model execution, summary, and artifact output.
 
-MIT licensed. Model estimates, not financial advice.
+MIT licensed; see [LICENSE](LICENSE).
